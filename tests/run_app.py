@@ -60,6 +60,8 @@ def body(w):
         f = json.loads(w.evaluate_js("JSON.stringify((()=>{const sim=(a,g)=>{const q={};let t=0,n=0;for(const d of a){t+=g;n+=wheelStep(q,d,t,true)}return n};const k=[-4,-12,-25,-40,-45];for(let v=42;v>1;v*=.93)k.push(-v);return [sim([-4,-4,-4],300),sim(k,16),sim([4],300)]})())"))
         check('trackpad turns knobs in sensible steps', f[0] == 3 and 3 <= f[1] <= 10 and f[2] == -1, str(f))
         image(w, 'cruise')
+        s = wait(w, 'T.spill()', 20)
+        check('text fits on every button', s == [], str(s))
         s = wait(w, 'T.sweep()', 120)
         check('every page draws', s.get('painted', 0) > 900 and not s.get('errors'), json.dumps(s)[:800])
         for r in wait(w, 'T.all()', 300):

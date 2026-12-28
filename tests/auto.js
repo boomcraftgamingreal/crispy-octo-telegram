@@ -41,6 +41,13 @@ var T = {
   }
 };
 
+// Lists buttons whose text runs past their edges, in each view.
+T.spill = async function () {
+  const o = new Set(), was = document.body.dataset.view;
+  for (const v of ['both', 'PFD', 'MFD']) { UI.view(v); await T.w(60); document.querySelectorAll('button').forEach(b => { const r = b.getBoundingClientRect(); if (!r.width) return; const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(), m = Math.max(r.left - t.left, t.right - r.right, r.top - t.top, t.bottom - r.bottom); if (m > 0) o.add(`${v} ${b.textContent.trim()} ${m.toFixed(1)}px`); }); }
+  UI.view(was); return [...o];
+};
+
 // Draws every page, window, softkey level and failure once and reports exceptions.
 T.sweep = async function () {
   await UI.free(); S.paused = true; const a = await Apt.load('KICT'); await F.loadApr(a, 'R01LY', 'NESDE', false); await T.w(400); const errs = []; let n = 0;

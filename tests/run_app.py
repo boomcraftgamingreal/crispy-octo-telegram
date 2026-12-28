@@ -60,10 +60,14 @@ def body(w):
         f = json.loads(w.evaluate_js("JSON.stringify((()=>{const sim=(a,g)=>{const q={};let t=0,n=0;for(const d of a){t+=g;n+=wheelStep(q,d,t,true)}return n};const k=[-4,-12,-25,-40,-45];for(let v=42;v>1;v*=.93)k.push(-v);return [sim([-4,-4,-4],300),sim(k,16),sim([4],300)]})())"))
         check('trackpad turns knobs in sensible steps', f[0] == 3 and 3 <= f[1] <= 10 and f[2] == -1, str(f))
         image(w, 'cruise')
-        s = wait(w, 'T.spill()', 20)
-        check('text fits on every button', s == [], str(s))
+        s = wait(w, 'T.layout()', 120)
+        check('text fits in every control and window', s == [], json.dumps(s)[:2500])
         s = wait(w, 'T.sweep()', 120)
         check('every page draws', s.get('painted', 0) > 900 and not s.get('errors'), json.dumps(s)[:800])
+        check('no display text overlaps', s.get('touching') == [], json.dumps(s.get('touching'))[:2500])
+        w.evaluate_js("PFD.open(Win.fpl());1")
+        image(w, 'flight-plan')
+        w.evaluate_js("PFD.close();1")
         for r in wait(w, 'T.all()', 300):
             check('scenario ' + r['id'], r.get('score') == 100, '' if r.get('score') == 100 else json.dumps(r)[:600])
         try:

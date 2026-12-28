@@ -165,7 +165,7 @@ const el = (t, c, h) => { const e = document.createElement(t); if (c) e.classNam
 function holdBtn(e, id) { let t, h = false; e.dataset.ctl = id; e.addEventListener('pointerdown', v => { if (v.button) return; h = false; t = setTimeout(() => { h = true; ctl(id, 'hold'); }, 1500); }); e.addEventListener('pointerup', () => { clearTimeout(t); if (!h) ctl(id); }); e.addEventListener('pointerleave', () => clearTimeout(t)); e.addEventListener('keydown', v => { if (v.key === ' ') { v.preventDefault(); ctl(id); } }); return e; }
 function key(id, label, cls = '') { const b = holdBtn(el('button', 'key ' + cls, label), id); b.title = b.title || label.replace(/<[^>]+>/g, ' '); b.tabIndex = -1; return b; }
 function knob(id, label, o = {}) {
-  const w = el('div', 'knob ' + (o.cls || '')); w.dataset.ctl = id; w.innerHTML = `<div class="kl">${label}</div><div class="ko${o.single ? ' single' : ''}"><div class="ki"><span>${o.push || ''}</span></div></div>${o.sub ? `<div class="kl sub">${o.sub}</div>` : ''}`;
+  const w = el('div', 'knob ' + (o.cls || '')); w.dataset.ctl = id; w.innerHTML = `<div class="kl">${label}</div><div class="ko${o.single ? ' single' : ''}"><div class="ki"><span${(o.push || '').length > 3 ? ' class="lg"' : ''}>${o.push || ''}</span></div></div>${o.sub ? `<div class="kl sub">${o.sub}</div>` : ''}`;
   const O = w.querySelector('.ko'), I = w.querySelector('.ki'); let a = 0, b = 0;
   const turn = (inner, d) => { inner ? b += d * 15 : a += d * 15; O.style.setProperty('--a', a + 'deg'); I.style.setProperty('--b', b + 'deg'); ctl(id, (inner ? 'in' : 'out') + (d > 0 ? '+' : '-')); };
   onWheel(w, (d, e) => turn(o.single || I.contains(e.target) || e.shiftKey, d));

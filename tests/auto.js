@@ -41,17 +41,49 @@ var T = {
   }
 };
 
-// Lists buttons whose text runs past their edges, in each view.
-T.spill = async function () {
-  const o = new Set(), was = document.body.dataset.view;
-  for (const v of ['both', 'PFD', 'MFD']) { UI.view(v); await T.w(60); document.querySelectorAll('button').forEach(b => { const r = b.getBoundingClientRect(); if (!r.width) return; const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(), m = Math.max(r.left - t.left, t.right - r.right, r.top - t.top, t.bottom - r.bottom); if (m > 0) o.add(`${v} ${b.textContent.trim()} ${m.toFixed(1)}px`); }); }
-  UI.view(was); return [...o];
+// Checks all text outside the displays, in every view and window: nothing may leave its control or touch other text.
+T.layout = async function () {
+  const o = new Set(), was = document.body.dataset.view, dlg = document.getElementById('dlg');
+  const look = tag => {
+    const root = dlg.open ? dlg : document.body, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), L = [];
+    for (let n; n = w.nextNode();) {
+      const t = n.textContent.trim(), e = n.parentElement; if (!t || e.closest('script,style,option') || root === document.body && e.closest('dialog') || !e.getClientRects().length) continue;
+      const g = document.createRange(); g.selectNodeContents(n); const c = e.closest('button,.btn,.ki,.jb b,td,.kl,.knob'), k = e.closest('button,.btn,.ki,.jb b') || c, bx = k && k.getBoundingClientRect(), pan = e.closest('.gdu,.gma,#ac,#panel,#top,dialog').getBoundingClientRect();
+      for (const r of g.getClientRects()) {
+        if (r.width < 1) continue; const f = Math.min(3, r.height * .16), q = { t, e, l: r.left, r: r.right, u: r.top + f, d: r.bottom - f }; L.push(q); // f: empty space above and below the letters
+        if (k && !k.matches('.kl,.knob,td') && (q.l < bx.left || q.r > bx.right || q.u < bx.top || q.d > bx.bottom)) o.add(`${tag}: "${t}" leaves its button or knob`);
+        if (q.l < pan.left || q.r > pan.right + .5 || q.l < 0 || q.r > innerWidth) o.add(`${tag}: "${t}" leaves its panel`);
+      }
+    }
+    L.forEach((p, i) => { for (const q of L.slice(i + 1)) if (p.l < q.r - .5 && q.l < p.r - .5 && p.u < q.d && q.u < p.d) o.add(`${tag}: "${p.t.slice(0, 40)}" touches "${q.t.slice(0, 40)}"`); });
+    for (const m of root.querySelectorAll('.ki')) { const s = m.querySelector('span'), r = m.getBoundingClientRect(); if (!s.textContent || !r.width) continue; const g = document.createRange(); g.selectNodeContents(s); const t = g.getBoundingClientRect(), R = r.width / 2; if (Math.hypot(t.width / 2, t.height * .35) > R + .3) o.add(`${tag}: "${s.textContent}" reaches the knob's edge`); }
+  };
+  dlg.close(); await UI.free(); S.paused = true;
+  for (const v of ['both', 'PFD', 'MFD']) for (const sby of [false, true]) { UI.view(v); UI.standby(sby); await T.w(60); look(v + (sby ? ' with standby' : '')); } UI.standby(false); UI.view('both');
+  UI.library(); await T.w(40); look('scenario list'); dlg.close(); UI.failures(); await T.w(40); look('failure list'); dlg.close();
+  for (const k of ['nav', 'ng', 'sim', 'ctl', 'about']) { Settings.open(k); await T.w(150); look('settings ' + k); dlg.close(); await T.w(20); }
+  for (const s of SCN) for (const m of ['guided', 'practice']) { await Scn.start(s.id, m); S.paused = true; if (!Scn.cur) continue; for (let i = 0; i < s.steps.length; i++) { Scn.i = i; UI.paintScn(); look(`${s.id} step ${i + 1}`); } Scn.i = 0; Scn.stop(); dlg.close(); }
+  UI.view(was); await UI.free(); S.paused = true; return [...o];
 };
 
 // Draws every page, window, softkey level and failure once and reports exceptions.
 T.sweep = async function () {
+  // Record all level text on the displays, to find text that touches other text or leaves its window. Map labels are left out.
+  const CP = CanvasRenderingContext2D.prototype, ft = CP.fillText, fr = CP.fillRect, old = {}; let rec = null, tag0 = '', worst = 1; const touch = new Set();
+  const at = (c, x, y) => { const m = c.getTransform(), k = c.canvas.width / 1024; return Math.abs(m.b) > .001 ? null : [(m.a * x + m.e) / k, (m.d * y + m.f) / k]; };
+  CP.fillText = function (t, x, y, m) { const p = rec && String(t).trim() && at(this, x, y); if (p) { const n = this.measureText(t).width, w = Math.min(n, m ?? n); worst = Math.min(worst, w / n); rec.push({ t: String(t), y: p[1], h: parseFloat(this.font.match(/([\d.]+)px/)[1]) * .36, l: this.textAlign === 'right' ? p[0] - w : this.textAlign === 'center' ? p[0] - w / 2 : p[0], w }); } return m === undefined ? ft.call(this, t, x, y) : ft.call(this, t, x, y, m); };
+  CP.fillRect = function (x, y, w, h) { // a box covers what is under it: drop or trim that text
+    const p = rec && at(this, x, y); if (p) for (const r of rec) if (r.y > p[1] - r.h && r.y < p[1] + h + r.h && r.l < p[0] + w && r.l + r.w > p[0]) { if (r.y < p[1]) { r.under = 1; continue; } if (r.y > p[1] + h) { r.under = 1; continue; } const R = r.l + r.w, A = p[0], B = p[0] + w; if (A - r.l >= R - B) r.w = Math.max(0, A - r.l); else { r.l = Math.min(B, R); r.w = R - r.l; } }
+    return fr.call(this, x, y, w, h);
+  };
+  const pairs = R => R.forEach((p, i) => { if (p.l < -1 || p.l + p.w > 1025) touch.add(`${tag0}: "${p.t}" leaves the display`); for (const q of R.slice(i + 1)) if (!(p.tape && q.tape) && !(p.under || q.under) && p.w > 0 && q.w > 0 && Math.abs(p.y - q.y) < p.h + q.h && p.l < q.l + q.w - .5 && q.l < p.l + p.w - .5) touch.add(`${tag0}: "${p.t}" touches "${q.t}"`); });
+  const wrap = (n, f) => { old[n] = window[n]; window[n] = f(old[n]); };
+  for (const n of ['drawMap', 'svt', 'chartPage', 'storm', 'sats']) wrap(n, fn => function (...A) { const o = rec; rec = null; try { return fn.apply(this, A); } finally { rec = o; } });
+  wrap('paint', fn => function (u, cv) { rec = []; try { fn(u, cv); } finally { pairs(rec || []); rec = null; } });
+  for (const [n, i] of [['drawForm', 4], ['drawPop', 3]]) wrap(n, fn => function (...A) { const k = rec ? rec.length : 0; fn.apply(this, A); for (const p of (rec || []).slice(k)) if (p.l < A[i - 2] - 1 || p.l + p.w > A[i - 2] + A[i] + 1) touch.add(`${tag0}: "${p.t}" leaves its window`); });
+  wrap('tapes', fn => function (...A) { const k = rec ? rec.length : 0; fn.apply(this, A); (rec || []).slice(k).forEach(p => p.tape = 1); }); // scales roll behind their pointer boxes
   await UI.free(); S.paused = true; const a = await Apt.load('KICT'); await F.loadApr(a, 'R01LY', 'NESDE', false); await T.w(400); const errs = []; let n = 0;
-  const P = tag => { for (const u of [PFD, MFD]) { if (u.dead) continue; n++; try { paint(u, document.getElementById(u.id + 'c')); } catch (e) { errs.push(tag + ' ' + u.id + ': ' + e.message + ' ' + (e.stack.split('\n')[1] || '').trim()); } } };
+  const P = tag => { tag0 = tag; for (const u of [PFD, MFD]) { if (u.dead) continue; n++; try { paint(u, document.getElementById(u.id + 'c')); } catch (e) { errs.push(tag + ' ' + u.id + ': ' + e.message + ' ' + (e.stack.split('\n')[1] || '').trim()); } } };
   const G = (tag, f) => { try { f(); } catch (e) { errs.push(tag + ': ' + e.message + ' ' + (e.stack.split('\n')[1] || '').trim()); } };
   for (let gr = 0; gr < 5; gr++) for (let p = 0; p < Pages.G[gr][1].length; p++) {
     const t = Pages.G[gr][1][p].title; Pages.go(MFD, gr, p); P(t); await T.w(60); P(t); G('menu ' + t, () => { ctl('MFD.MENU'); P('menu ' + t); MFD.pop = null; }); G('cur ' + t, () => { ctl('MFD.FMS', 'push'); for (let k = 0; k < 4; k++) { ctl('MFD.FMS', 'out+'); P('cur ' + t); } });
@@ -61,5 +93,5 @@ T.sweep = async function () {
   Pages.go(MFD, 0, 0); for (const u of [PFD, MFD]) { for (const w of ['fpl', 'proc', 'nrst', 'ref', 'dme', 'alerts', 'check', 'ptk']) { u.open(Win[w]()); P('win ' + w); G('menu ' + w, () => u.win.menu && u.win.menu(u)); u.close(); } for (const k of ['D', 'E', 'F']) { u.open(Win.load(k)); P('load' + k); u.close(); } G('dto', () => { u.open(Win.dto(u)); P('dto'); u.close(); u.open(Win.hold(F.legs[1])); P('hold'); u.close(); u.open(Win.airway(u, F.legs[1])); P('awy'); u.close(); }); }
   for (const l of ['map', 'layout', 'opt', 'svt', 'wind', 'units', 'xpdr', 'code']) { PFD.sk = [l]; PFD.code = l === 'code' ? '12' : null; P('sk ' + l); } PFD.sk = []; PFD.code = null; for (const e of ['main', 'engine', 'lean', 'system', 'fuel']) { MFD.eis = e; P('eis ' + e); } MFD.eis = null;
   PFD.svt = { terrain: true, path: true, hdg: true, apt: true }; PFD.brg = [1, 3]; PFD.dme = true; for (const w of [1, 2, 3]) { PFD.wind = w; P('wind' + w); } for (const l of ['HSI', 'TFC', 'Off', 'Inset']) { PFD.map.layout = l; P(l); }
-  for (const f of ['ahrs', 'adc', 'mag', 'gps', 'sbas', 'gia1', 'gia2', 'pfd', 'mfd', 'gea', 'xpdr', 'gma', 'servo', 'trim', 'alt', 'vac']) { S.fail.add(f); S.paused = false; G('fail ' + f, () => { for (let k = 0; k < 30; k++) tick(.05); }); S.paused = true; P('fail ' + f); S.fail.delete(f); } S.src = 1; P('v1'); S.src = 2; P('v2'); S.src = 0; for (let r = 0; r < 17; r++) { MFD.map.r = r; PFD.map.r = r; P('rng' + r); } MFD.map.r = 8; PFD.map.r = 7; PFD.svt = {}; document.getElementById('dlg').close(); return { painted: n, errors: [...new Set(errs)] };
+  for (const f of ['ahrs', 'adc', 'mag', 'gps', 'sbas', 'gia1', 'gia2', 'pfd', 'mfd', 'gea', 'xpdr', 'gma', 'servo', 'trim', 'alt', 'vac']) { S.fail.add(f); S.paused = false; G('fail ' + f, () => { for (let k = 0; k < 30; k++) tick(.05); }); S.paused = true; P('fail ' + f); S.fail.delete(f); } S.src = 1; P('v1'); S.src = 2; P('v2'); S.src = 0; for (let r = 0; r < 17; r++) { MFD.map.r = r; PFD.map.r = r; P('rng' + r); } MFD.map.r = 8; PFD.map.r = 7; PFD.svt = {}; document.getElementById('dlg').close(); CP.fillText = ft; CP.fillRect = fr; Object.assign(window, old); return { painted: n, errors: [...new Set(errs)], touching: [...touch], narrowest: +worst.toFixed(2) };
 };

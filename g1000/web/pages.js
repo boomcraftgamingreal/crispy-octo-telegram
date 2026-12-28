@@ -14,7 +14,7 @@ const Apt = { c: {}, get(id) { if (!id) return null; if (this.c[id] === undefine
 const bestApr = a => { const p = Object.keys((a && a.procs.F) || {}); return p.some(x => x[0] === 'I') ? 'ILS' : p.some(x => x[0] === 'R') ? 'RNA' : p.some(x => 'VDS'.includes(x[0])) ? 'VOR' : 'VFR'; };
 
 function fplRows(u, wide) {
-  const R = [{ cells: [{ x: 0, t: `${F.origin ? F.origin.id : '_____'} / ${F.dest ? F.dest.id : '_____'}`, c: CY }] }, { cells: [{ x: .5, t: 'DTK', c: DIM, s: 1 }, { x: .72, t: 'DIS', c: DIM, s: 1 }, { x: .99, t: 'ALT', c: DIM, s: 1, al: 'right' }] }];
+  const R = [{ cells: [{ x: 0, t: `${F.origin ? F.origin.id : '_____'} / ${F.dest ? F.dest.id : '_____'}`, c: CY }] }, { cells: [{ x: .45, t: 'DTK', c: DIM, s: 1 }, { x: .585, t: 'DIS', c: DIM, s: 1 }, { x: .99, t: 'ALT', c: DIM, s: 1, al: 'right' }] }];
   const blank = (pick, kind) => ({ cells: [{ x: .02, t: '_____', c: DIM, f: { ident: true, kind, pick, stay: true, slot: true } }] });
   const wp = w => ({ id: w.id, lat: w.lat, lon: w.lon });
   let seg = null, awy = null, prev = null, cum = 0;
@@ -37,7 +37,7 @@ function fplRows(u, wide) {
     const k = F.enr.indexOf(l.w), con = F.constraint(l), auto = F.alts[l.uid] == null, alt = l.a1 && l.seg !== 'enr' ? l.a1 : null, pre = { '+': '↥', '-': '↧', B: '↕' }[l.ad] || '';
     R.push({
       act, leg: l, cells: [{ x: .02, t: (h ? 'HOLD ' : '') + l.id + (l.role && l.role !== 'FACF' ? ' ' + l.role.toLowerCase() : ''), c, f: { ident: true, slot: true, leg: l, wpt: l.lat != null ? l : null, stay: true, val: () => l.id, pick: l.seg === 'org' ? setO : l.seg === 'dest' ? setD : addE(k >= 0 ? k : F.enr.length), clr: () => removeLeg(u, l) } },
-      { x: .5, t: dtk, c, s: 1 }, { x: .72, t: dis, c, s: 1 },
+      { x: .45, t: dtk, c, s: 1 }, { x: .585, t: dis, c, s: 1 },
       { x: .99, al: 'right', t: con != null ? (auto ? pre : '') + con + 'FT' : alt ? pre + alt + 'FT' : '_____FT', c: con != null ? CY : alt ? WH : DIM, s: 1, f: l.lat == null || h ? null : { leg: l, inc: d => { F.alts[l.uid] = clamp((con ?? alt ?? Math.round(S.ac.alt / 1000) * 1000) + d * 100, 0, 30000); }, clr: () => { delete F.alts[l.uid]; } } }]
     });
     if (l.lat != null) prev = l;

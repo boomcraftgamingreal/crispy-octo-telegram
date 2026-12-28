@@ -51,7 +51,7 @@ jobs:
           { vtool -show-build "run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer"; sw_vers; ls -l dist/*.zip; }
           kill "$P"
       - name: Send test pictures to a temporary branch
-        if: always() && github.ref == 'refs/heads/mac-port'
+        if: always() && github.ref != 'refs/heads/main'
         shell: bash
         run: |
           mkdir -p shots; cp test.log shots/ || true; cd shots; git init -q -b s; git add -A

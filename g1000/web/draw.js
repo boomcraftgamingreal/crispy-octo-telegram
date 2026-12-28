@@ -1,8 +1,16 @@
 'use strict';
 // Canvas rendering at the GDU's native 1024 x 768.
-let g; const FONT = 'Bahnschrift, "Segoe UI", Arial, sans-serif', W = 1024, H = 768, PPD = 8.2;
+let g, FONT, SQ = {}; // SQ: how much to narrow each weight so other fonts take the width of Bahnschrift, which Macs lack
+function setFont(f = 'Bahnschrift, "Segoe UI", Arial, sans-serif') { FONT = f; const c = document.createElement('canvas').getContext('2d'); for (const b of [500, 600, 700]) { c.font = `${b} 100px ${f}`; const k = 2032 / c.measureText('NM0123456789 FT KICT ILS Approach Runway').width; SQ[b] = k < .995 ? k : 1; } }
+setFont(); const W = 1024, H = 768, PPD = 8.2;
 const box = (x, y, w, h, f, s, lw = 1.5) => { if (f) { g.fillStyle = f; g.fillRect(x, y, w, h); } if (s) { g.strokeStyle = s; g.lineWidth = lw; g.strokeRect(x, y, w, h); } };
-const tx = (t, x, y, s = 18, c = WH, al = 'left', b = 0) => { g.font = `${b ? 700 : 500} ${s}px ${FONT}`; g.fillStyle = c; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+const twid = (t, s = 18, b = 0) => { const w = b ? 700 : 500; g.font = `${w} ${s}px ${FONT}`; return g.measureText(t).width * SQ[w]; };
+const tx = (t, x, y, s = 18, c = WH, al = 'left', b = 0, max = 1e4) => { const w = twid(t, s, b), n = Math.min(w, max); g.fillStyle = c; g.textAlign = al; g.textBaseline = 'middle'; n < w || SQ[b ? 700 : 500] < 1 ? n > 0 && g.fillText(t, x, y, n) : g.fillText(t, x, y); };
+function fitRow(C, l, r) { // C: cells with left edge or anchor X, width w. Narrows neighbours that would touch
+  const L = c => c.al === 'right' ? c.X - c.w : c.al === 'center' ? c.X - c.w / 2 : c.X;
+  for (const c of C) c.w = Math.min(c.w, c.al === 'right' ? c.X - l : c.al === 'center' ? r - l : r - c.X);
+  for (let i = 1; i < C.length; i++) { const a = C[i - 1], b = C[i]; if (a.al || L(a) + a.w + 5 <= L(b)) continue; if (b.al === 'right') { const k = (b.X - a.X - 5) / (a.w + b.w); a.w *= k; b.w *= k; } else a.w = L(b) - a.X - 5; }
+}
 const ln = (P, c, w = 2, close) => { g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); if (close) g.closePath(); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
 const poly = (P, f, s, w = 1) => { g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); if (f) { g.fillStyle = f; g.fill(); } if (s) { g.strokeStyle = s; g.lineWidth = w; g.stroke(); } };
 const clip = (x, y, w, h, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); fn(); g.restore(); };
@@ -56,25 +64,26 @@ const mapUp = o => o === 'NORTH UP' || !Sens.gps ? 0 : o === 'HDG UP' ? S.ac.hdg
 
 // --- Forms
 function drawForm(u, f, x, y, w, h) {
-  box(x, y, w, h, 'rgba(6,9,12,.96)', '#8d979f'); let top = y; if (u.win === f || !f.half && !f.full) { box(x, y, w, 25, '#26323c'); tx(f.title, x + w / 2, y + 13, 17, WH, 'center', 1); top += 25; }
+  box(x, y, w, h, 'rgba(6,9,12,.96)', '#8d979f'); let top = y; if (u.win === f || !f.half && !f.full) { box(x, y, w, 25, '#26323c'); tx(f.title, x + w / 2, y + 13, 17, WH, 'center', 1, w - 12); top += 25; }
   const R = f.rows ? f.rows(u) : [], rh = 24, max = Math.floor((y + h - top - 4) / rh); let k = 0, cr = -1;
   R.forEach((r, i) => { (r.cells ? r.cells.filter(c => c.f) : r.f ? [r] : []).forEach(() => { if (k++ === u.cur) cr = i; }); }); if (cr < 0) cr = R.findIndex(r => r.act);
   const off = clamp(cr - Math.floor(max / 2), 0, Math.max(0, R.length - max)); k = 0; R.slice(0, off).forEach(r => k += r.cells ? r.cells.filter(c => c.f).length : r.f ? 1 : 0);
   clip(x, top, w, y + h - top, () => R.slice(off, off + max).forEach((r, i) => {
     const Y = top + 3 + i * rh, m = Y + rh / 2, P = x + 8, Q = w - 18; if (r.sep) return ln([[P, m], [x + w - 8, m]], '#53606b', 1);
-    if (r.h) { tx(r.h, P, m, 16, '#b8c4ce', 'left', 1); const tw = g.measureText(r.h).width; ln([[P + tw + 6, m], [x + w - 8, m]], '#53606b', 1); return; }
+    if (r.h) { tx(r.h, P, m, 16, '#b8c4ce', 'left', 1, Q); const tw = Math.min(Q, twid(r.h, 16, 1)); ln([[P + tw + 6, m], [x + w - 8, m]], '#53606b', 1); return; }
     if (r.act) poly([[x + 1, m - 6], [x + 8, m], [x + 1, m + 6]], MG);
     const cells = r.cells || [{ x: 0, t: r.l, c: WH }, { x: r.f && r.f.btn ? .5 : .99, al: r.f && r.f.btn ? 'center' : 'right', t: r.v, c: r.c || CY, f: r.f }];
-    cells.forEach(c => {
-      if (c.t == null) return; let t = String(c.t), X = P + c.x * Q, s = c.s ? 15 : 17; const on = c.f && k++ === u.cur; g.font = `500 ${s}px ${FONT}`;
+    const fit = cells.map(c => c.t == null || c.t === '' ? null : { X: P + c.x * Q, al: c.al, w: twid(String(c.t), c.s ? 15 : 17) }); fitRow(fit.filter(Boolean), P, P + Q + 2);
+    cells.forEach((c, j) => {
+      if (c.t == null) return; let t = String(c.t), X = P + c.x * Q, s = c.s ? 15 : 17; const on = c.f && k++ === u.cur, cw = fit[j] ? fit[j].w : 0;
       if (on && u.edit) { g.font = `600 18px ${FONT}`; const X0 = c.al === 'right' ? X - 84 : c.al === 'center' ? X - 40 : X; u.edit.buf.forEach((ch, j) => { box(X0 + j * 14, Y + 2, 14, rh - 4, j === u.edit.pos ? CY : '#17323c'); tx(ch === ' ' ? '_' : ch, X0 + j * 14 + 7, m, 17, j === u.edit.pos ? '#000' : CY, 'center', 1); }); return; }
-      if (on) { const tw = g.measureText(t).width + 8, X0 = c.al === 'right' ? X - tw + 4 : c.al === 'center' ? X - tw / 2 : X - 4; if (blink()) { box(X0, Y + 2, tw, rh - 4, CY); tx(t, X, m, s, '#000', c.al || 'left'); return; } box(X0, Y + 2, tw, rh - 4, null, CY, 1); }
-      tx(t, X, m, s, c.c || WH, c.al || 'left');
+      if (on) { const tw = cw + 8, X0 = c.al === 'right' ? X - tw + 4 : c.al === 'center' ? X - tw / 2 : X - 4; if (blink()) { box(X0, Y + 2, tw, rh - 4, CY); tx(t, X, m, s, '#000', c.al || 'left', 0, cw); return; } box(X0, Y + 2, tw, rh - 4, null, CY, 1); }
+      tx(t, X, m, s, c.c || WH, c.al || 'left', 0, cw);
     });
   }));
   if (R.length > max) { const bh = h - 34; box(x + w - 6, top + 4, 4, bh, '#222c34'); box(x + w - 6, top + 4 + bh * off / R.length, 4, bh * max / R.length, '#9aa4ae'); }
 }
-function drawPop(u, x, y, w) { const p = u.pop; if (!p) return; const n = Math.min(p.items.length, 12), off = clamp(p.i - 6, 0, Math.max(0, p.items.length - n)), h = 30 + n * 24 + 6; y = Math.min(y, 735 - h); box(x, y, w, h, '#0a0f14', '#dfe6ec', 2); box(x, y, w, 26, '#26323c'); tx(p.title.slice(0, 42), x + w / 2, y + 13, p.title.length > 30 ? 14 : 16, WH, 'center', 1); p.items.slice(off, off + n).forEach((it, i) => { const Y = y + 30 + i * 24, on = i + off === p.i && !it.dis; if (on) box(x + 5, Y, w - 10, 23, CY); tx(it.t, x + 12, Y + 12, 17, it.dis ? '#5d6973' : on ? '#000' : WH); }); }
+function drawPop(u, x, y, w) { const p = u.pop; if (!p) return; const n = Math.min(p.items.length, 12), off = clamp(p.i - 6, 0, Math.max(0, p.items.length - n)), h = 30 + n * 24 + 6; y = Math.min(y, 735 - h); box(x, y, w, h, '#0a0f14', '#dfe6ec', 2); box(x, y, w, 26, '#26323c'); tx(p.title.slice(0, 42), x + w / 2, y + 13, p.title.length > 30 ? 14 : 16, WH, 'center', 1, w - 12); p.items.slice(off, off + n).forEach((it, i) => { const Y = y + 30 + i * 24, on = i + off === p.i && !it.dis; if (on) box(x + 5, Y, w - 10, 23, CY); tx(it.t, x + 12, Y + 12, 17, it.dis ? '#5d6973' : on ? '#000' : WH, 'left', 0, w - 24); }); }
 function softkeys(u) {
   const w = W / 12; box(0, 744, W, 24, '#000'); keysFor(u).forEach((k, i) => {
     const x = i * w; ln([[x, 745], [x, 768]], '#59636c', 1); if (!k) return; let [t, , on, val] = k;
@@ -167,7 +176,7 @@ function hsi(u) {
   const gps = S.src === 0, rx = gps ? null : S.rx[S.src - 1], crs = gps ? (F.obs ? F.obsCrs : N.valid ? toMag(N.dtk) : null) : S.crs[S.src - 1], col = gps ? MG : GR, val = gps ? N.valid : rx.valid;
   box(cx + 82, 408, 94, 25, '#0b1116', '#aeb8c0', 1); tx(gps && !F.obs ? 'DTK' : 'CRS', cx + 87, 421, 14); tx(crs == null ? '___°' : hdg3(crs), cx + 172, 421, 19, col, 'right', 1);
   for (const i of [0, 1]) { const b = u.brg[i]; if (!b) continue; const r = b < 3 ? S.rx[b - 1] : null, B = b < 3 ? (r.valid && !r.loc ? r.brg : null) : b === 3 && N.valid ? N.brg : null; if (B != null && ok) { g.save(); g.translate(cx, cy); g.rotate(rot(toMag(B))); if (i === 0) { ln([[0, -112], [0, -82]], CY, 3); ln([[-7, -102], [0, -112], [7, -102]], CY, 3); ln([[0, 82], [0, 112]], CY, 3); } else { ln([[-4, -84], [-4, -98], [-10, -98], [0, -112], [10, -98], [4, -98], [4, -84]], CY, 2.5); ln([[-4, 84], [-4, 112]], CY, 2.5); ln([[4, 84], [4, 112]], CY, 2.5); } g.restore(); }
-    const X = i ? 588 : 254, w = 176; box(X + (i ? 74 : 0), 690, w, 50, '#0b1116', '#aeb8c0', 1); const Q = X + (i ? 74 : 0); tx(b < 3 ? 'NAV' + b : b === 3 ? 'GPS' : 'ADF', Q + 6, 728, 15); tx(b < 3 ? (r.valid ? r.ident : S.nav[b - 1].act.toFixed(2)) : b === 3 && N.valid ? N.leg.id : '_____', Q + 60, 728, 16); tx(b < 3 ? (r.valid && !r.loc ? fD(r.dist) + 'NM' : '__._NM') : b === 3 && N.valid ? fD(N.dis) + 'NM' : '', Q + 60, 704, 16); tx(i ? '⇑ BRG2' : '↑ BRG1', Q + 6, 704, 13, CY); }
+    const X = i ? 588 : u.rev ? 272 : 254, w = u.rev && !i ? 160 : 176; box(X + (i ? 74 : 0), 690, w, 50, '#0b1116', '#aeb8c0', 1); const Q = X + (i ? 74 : 0); tx(b < 3 ? 'NAV' + b : b === 3 ? 'GPS' : 'ADF', Q + 6, 728, 15); tx(b < 3 ? (r.valid ? r.ident : S.nav[b - 1].act.toFixed(2)) : b === 3 && N.valid ? N.leg.id : '_____', Q + 60, 728, 16); tx(b < 3 ? (r.valid && !r.loc ? fD(r.dist) + 'NM' : '__._NM') : b === 3 && N.valid ? fD(N.dis) + 'NM' : '', Q + 60, 704, 16); tx(i ? '⇑ BRG2' : '↑ BRG1', Q + 6, 704, 13, CY); }
   if (Sens.gps && a.gs > 10 && ok) { const p = at(Ind.trk, R - 4); poly([[p[0], p[1] - 7], [p[0] + 6, p[1]], [p[0], p[1] + 7], [p[0] - 6, p[1]]], MG); }
   if (crs != null) {
     g.save(); g.translate(cx, cy); g.rotate(ok ? rot(crs) : 0); const two = S.src === 2; const L = (y1, y2) => two ? (ln([[-3.5, y1], [-3.5, y2]], col, 2.5), ln([[3.5, y1], [3.5, y2]], col, 2.5)) : ln([[0, y1], [0, y2]], col, 5);
@@ -199,9 +208,10 @@ function pfdMisc(u) {
   const X = S.xpdr, xw = 256; box(W - xw, 716, xw, 26, '#0b1116', '#59636c', 1); if (Sens.xpdr) { const c = X.mode === 'STBY' ? WH : GR; tx('XPDR', W - xw + 5, 729, 13); tx(u.code != null ? u.code.padEnd(4, '_') : X.code, W - xw + 46, 729, 18, u.code != null ? CY : c, 'left', 1); tx(X.ident > 0 ? 'IDNT' : X.mode, W - xw + 98, 729, 16, c); if (X.mode !== 'STBY' && blink(.4)) tx('R', W - xw + 146, 729, 15, c); } else redX(W - xw + 5, 718, 150, 22, 'XPDR FAIL'); tx(zulu(), W - 5, 729, 15, WH, 'right');
   // wind
   if (u.wind && Sens.adc && Sens.gps && a.tas > 30 && Sens.hdg) { const x = off + 6, y = 480, r = (a.wd - a.hdg) * D2R, hw = a.ws * Math.cos(r), cw = a.ws * Math.sin(r); box(x, y, 84, 62, '#0b1116', '#59636c', 1); if (u.wind === 1) { tx(hw > 0 ? '↓' : '↑', x + 16, y + 18, 20); tx(Math.abs(hw).toFixed(0), x + 74, y + 18, 18, WH, 'right'); tx(cw > 0 ? '←' : '→', x + 16, y + 44, 20); tx(Math.abs(cw).toFixed(0), x + 74, y + 44, 18, WH, 'right'); } else { g.save(); g.translate(x + 24, y + 31); g.rotate(r + Math.PI); poly([[0, -18], [7, -5], [2, -5], [2, 18], [-2, 18], [-2, -5], [-7, -5]], WH); g.restore(); if (u.wind === 3) tx(hdg3(toMag(a.wd)), x + 80, y + 18, 16, WH, 'right'); tx(a.ws.toFixed(0) + 'KT', x + 80, y + 44, 16, WH, 'right'); } }
-  if (u.dme) { const r = S.rx[S.dmeSrc === 'NAV2' ? 1 : 0]; box(254, 636, 130, 52, '#0b1116', '#59636c', 1); tx('DME  ' + (S.dmeSrc || 'NAV1'), 260, 650, 14); tx(r.freq ? r.freq.toFixed(2) : '', 260, 674, 16); tx(r.valid && /DME|VORTAC/.test((r.st || {}).type || 'DME') ? fD(r.dist) + 'NM' : '–.––NM', 380, 674, 16, WH, 'right'); }
+  if (u.dme) { const r = S.rx[S.dmeSrc === 'NAV2' ? 1 : 0]; const x = off ? 668 : 254; box(x, 636, 130, 52, '#0b1116', '#59636c', 1); tx('DME  ' + (S.dmeSrc || 'NAV1'), x + 6, 650, 14); tx(r.freq ? r.freq.toFixed(2) : '', x + 6, 674, 16); tx(r.valid && /DME|VORTAC/.test((r.st || {}).type || 'DME') ? fD(r.dist) + 'NM' : '–.––NM', x + 126, 674, 16, WH, 'right'); }
   // inset map
-  const m = u.map; if (m.layout === 'Inset' || m.layout === 'TFC') { const x = off + 4, y = 548, s = 234, h = 166; if (Sens.gps) drawMap({ x: x + s / 2, y: y + h / 2 + 12, px: 72, r: m.layout === 'TFC' ? 6 : RANGES[m.r], c: m.pan || a, up: m.pan ? 0 : a.hdg, rect: [x, y, s, h], topo: m.layout !== 'TFC' && m.topo, rel: m.layout !== 'TFC' && m.rel, detail: m.layout === 'TFC' ? 3 : m.detail, traffic: m.traffic || m.layout === 'TFC', nexrad: m.nexrad, metar: m.metar, ring: m.layout === 'TFC', pan: m.pan }); else redX(x, y, s, h, 'NO GPS POSITION'); box(x, y, s, h, null, '#aeb8c0', 1.5); tx(m.layout === 'TFC' ? 'TRAFFIC 6NM' : RANGES[m.r] + 'NM', x + s - 5, y + h - 10, 14, WH, 'right'); }
+  const m = u.map; if (m.layout === 'Inset' || m.layout === 'TFC') { const x = off + 4, y = 548, s = off ? 200 : 234, h = off && u.brg[0] ? 138 : 166; // engine strip on the left: keep clear of the compass and bearing box
+    if (Sens.gps) drawMap({ x: x + s / 2, y: y + h / 2 + 12, px: 72, r: m.layout === 'TFC' ? 6 : RANGES[m.r], c: m.pan || a, up: m.pan ? 0 : a.hdg, rect: [x, y, s, h], topo: m.layout !== 'TFC' && m.topo, rel: m.layout !== 'TFC' && m.rel, detail: m.layout === 'TFC' ? 3 : m.detail, traffic: m.traffic || m.layout === 'TFC', nexrad: m.nexrad, metar: m.metar, ring: m.layout === 'TFC', pan: m.pan }); else redX(x, y, s, h, 'NO GPS POSITION'); box(x, y, s, h, null, '#aeb8c0', 1.5); tx(m.layout === 'TFC' ? 'TRAFFIC 6NM' : RANGES[m.r] + 'NM', x + s - 5, y + h - 10, 14, WH, 'right'); }
   // annunciations
   if (S.cas.length) { const h = S.cas.length * 21 + 6; box(906, 106, 116, h, '#0b1116', '#aeb8c0', 1); S.cas.forEach((c, i) => { const y = 119 + i * 21, inv = !c.ack && blink(); if (inv && c.lvl === 1) box(908, y - 10, 112, 20, AM); if (inv && c.lvl === 2) box(908, y - 10, 112, 20, '#e01b10'); tx(c.text, 964, y, 14, inv ? (c.lvl === 1 ? '#000' : WH) : c.lvl === 2 ? '#ff4136' : AM, 'center', 1); }); }
   if (S.terr) { box(262, 84, 98, 22, S.terr === 'PULL UP' ? '#e01b10' : AM); tx(S.terr, 311, 95, 16, S.terr === 'PULL UP' ? WH : '#000', 'center', 1); }

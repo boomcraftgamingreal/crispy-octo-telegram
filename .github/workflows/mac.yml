@@ -20,10 +20,12 @@ jobs:
         with: {python-version: '3.12'}
       - run: python3 -m pip install -q -r requirements.txt
       - name: Fly every scenario and draw every page in the Mac window
+        if: ${{ !contains(github.ref, '-test') }}   # test versions go straight to a real Mac
         run: python3 tests/run_app.py shots 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
         shell: bash
       - run: sh build_mac.sh
       - name: Start the packaged app from the zip
+        if: ${{ !contains(github.ref, '-test') }}
         shell: bash
         run: |
           exec > >(tee -a test.log) 2>&1
@@ -56,6 +58,10 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Mac test pictures"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" s:mac-port-shots-${{ matrix.os }}
       - name: Publish the download
-        if: startsWith(github.ref, 'refs/tags/mac-v') && matrix.os == 'macos-26'
+        if: startsWith(github.ref, 'refs/tags/mac-v')
         env: {GH_TOKEN: '${{ github.token }}'}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "G1000 NXi Trainer for Mac ${GITHUB_REF_NAME#mac-v}" --notes-file MAC.md
+        shell: bash
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && exit 0   # the other Mac was first
+          PRE=""; case "$GITHUB_REF_NAME" in *-test*) PRE=--prerelease; { echo "**Test version.** The finished app has not been confirmed to start yet."; echo; cat MAC.md; } > notes.md;; *) cp MAC.md notes.md;; esac
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag $PRE --title "G1000 NXi Trainer for Mac ${GITHUB_REF_NAME#mac-v}" --notes-file notes.md

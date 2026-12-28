@@ -23,16 +23,27 @@ jobs:
       - name: Start the packaged app from the zip
         shell: bash
         run: |
-          mkdir -p shots run && ditto -x -k dist/*.zip run
-          open "run/G1000 NXi Trainer.app"; sleep 15
-          P=$(pgrep -f "run/G1000 NXi Trainer.app" | head -1); test -n "$P"
-          PORT=$(lsof -nP -a -p "$P" -iTCP -sTCP:LISTEN | awk 'NR==2{sub(/.*:/,"",$9);print $9}')
-          curl -sf "http://127.0.0.1:$PORT/api/status" | tee status.json; echo
+          exec > >(tee -a test.log) 2>&1
+          mkdir -p shots run; ditto -x -k dist/*.zip run
+          APP="run/G1000 NXi Trainer.app"; EXE="$APP/Contents/MacOS/G1000 NXi Trainer"
+          open "$APP" || echo "open failed"
+          PORT=""
+          for i in $(seq 1 30); do
+            sleep 2; P=$(pgrep -f "Contents/MacOS/G1000 NXi Trainer" | head -1 || true)
+            [ -n "$P" ] && PORT=$(lsof -nP -a -p "$P" -iTCP -sTCP:LISTEN -Fn | sed -n 's/^n.*://p' | head -1 || true)
+            [ -n "$PORT" ] && break
+          done
+          echo "started after $((i*2))s: process '$P' port '$PORT'"; sleep 5
+          screencapture -x shots/packaged-app.png || true
+          if [ -z "$PORT" ]; then
+            echo "--- direct start"; "$EXE" & D=$!; sleep 15; kill $D || true
+            ls -t ~/Library/Logs/DiagnosticReports | head; exit 1
+          fi
+          curl -sf "http://127.0.0.1:$PORT/api/status" -o status.json; cat status.json; echo
           grep -q '"mac": true' status.json && grep -q '"cycle"' status.json
           test -s "$HOME/Library/Application Support/G1000 NXi Trainer/navdata.db"
           file "run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer" | grep arm64
-          screencapture -x shots/packaged-app.png || true
-          { cat status.json; echo; vtool -show-build "run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer"; sw_vers; ls -l dist/*.zip; } >> test.log
+          { vtool -show-build "run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer"; sw_vers; ls -l dist/*.zip; }
           kill "$P"
       - name: Send test pictures to a temporary branch
         if: always() && github.ref == 'refs/heads/mac-port'

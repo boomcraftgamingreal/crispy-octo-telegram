@@ -73,6 +73,7 @@ def body(w):
             app.ngraph.configure('test-id', 'test-secret')
             check('Navigraph sign-in is stored and read back', app.Navigraph(app.ngraph.path).data == {'id': 'test-id', 'secret': 'test-secret'})
             app.ngraph.configure('', '')
+            check('signing out leaves nothing stored', not app.Navigraph(app.ngraph.path).status()['configured'])
     except Exception as e:
         check('test run', False, repr(e))
     finally:
@@ -80,8 +81,7 @@ def body(w):
         os._exit(1 if bad else 0)
 
 
-srv = app.ThreadingHTTPServer(('127.0.0.1', 0), app.Handler)
-srv.daemon_threads = True
+srv = app.Server(('127.0.0.1', 0), app.Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 win = webview.create_window('G1000 NXi Trainer test', f'http://127.0.0.1:{srv.server_port}/', width=1408, height=820)
 webview.start(body, win, private_mode=True)

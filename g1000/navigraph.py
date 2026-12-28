@@ -56,6 +56,9 @@ def _keychain(data=None):
         if err:
             raise NavigraphError(f'The Mac keychain could not be read (error {err}).')
         return bytes(found)
+    if not json.loads(data).get('id'):  # signed out completely: leave nothing behind
+        K.SecItemDelete(item)
+        return
     err = K.SecItemUpdate(item, {K.kSecValueData: data})
     if err == K.errSecItemNotFound:
         err = K.SecItemAdd({**item, K.kSecValueData: data}, None)

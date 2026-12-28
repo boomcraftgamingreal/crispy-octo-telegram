@@ -5,6 +5,7 @@ import math
 import mimetypes
 import os
 import shutil
+import socketserver
 import sys
 import tempfile
 import threading
@@ -234,12 +235,19 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({'ok': True})
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):  # skips the standard host name lookup, which can make macOS ask about local networks
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument('--serve', type=int, metavar='PORT', help='run without a window, for testing')
     a = a.parse_args()
-    srv = ThreadingHTTPServer(('127.0.0.1', a.serve or 0), Handler)
-    srv.daemon_threads = True
+    srv = Server(('127.0.0.1', a.serve or 0), Handler)
     if a.serve:
         return srv.serve_forever()
     threading.Thread(target=srv.serve_forever, daemon=True).start()

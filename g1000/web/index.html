@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>G1000 NXi Trainer</title><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="style.css"></head>
+<body data-view="both">
+<div id="top"><button id="b-scn">Scenarios</button><button id="b-free">Free practice</button><span class="grow"></span>
+<div class="seg2" role="group" aria-label="View"><button data-view="both">Both</button><button data-view="PFD">PFD</button><button data-view="MFD">MFD</button></div>
+<button id="b-sby" aria-pressed="false">Standby instruments</button><button id="b-pause">Pause</button><button id="b-rate" title="Time speed">1×</button><button id="sim">Standalone</button><button id="b-set">Settings</button></div>
+<main id="deck"></main>
+<div id="tray"><div id="ac"></div><div id="panel" aria-live="polite"></div><div id="standby" hidden><canvas width="420" height="150"></canvas></div></div>
+<dialog id="dlg"></dialog>
+<script src="core.js"></script><script src="fms.js"></script><script src="afcs.js"></script><script src="ui.js"></script><script src="pages.js"></script><script src="draw.js"></script><script src="scenarios.js"></script><script src="main.js"></script>
+</body></html>

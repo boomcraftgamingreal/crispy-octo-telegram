@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+.claude/
+build/
+*.spec
+
+# Local settings, scores, plans and any Navigraph sign-in stay on this PC
+data/*
+!data/navdata.db
+dist/data/*
+!dist/data/navdata.db

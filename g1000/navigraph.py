@@ -1,6 +1,7 @@
 """Navigraph device sign-in (OAuth device flow with PKCE) and navdata download.
 
-Needs a client ID and secret that Navigraph issues to approved developers. Secrets are stored encrypted for this Windows user.
+Needs a client ID and secret that Navigraph issues to approved developers. Secrets are encrypted for this Windows user,
+or kept in the login keychain on a Mac.
 """
 import base64
 import ctypes
@@ -8,11 +9,16 @@ import hashlib
 import json
 import os
 import secrets
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from ctypes import wintypes
+
+MAC = sys.platform == 'darwin'
+if MAC and os.path.exists('/etc/ssl/cert.pem'):  # a packaged Python does not find the system certificates itself
+    os.environ.setdefault('SSL_CERT_FILE', '/etc/ssl/cert.pem')
 
 IDENTITY = 'https://identity.api.navigraph.com/connect/'
 PACKAGES = 'https://api.navigraph.com/v1/navdata/packages?package_status=current'
@@ -39,17 +45,40 @@ def _dpapi(data, protect):
         ctypes.windll.kernel32.LocalFree(b.p)
 
 
+def _keychain(data=None):
+    """Read the saved sign-in from the macOS login keychain, or replace it when data is given."""
+    import Security as K
+    item = {K.kSecClass: K.kSecClassGenericPassword, K.kSecAttrService: 'G1000 NXi Trainer', K.kSecAttrAccount: 'navigraph'}
+    if data is None:
+        err, found = K.SecItemCopyMatching({**item, K.kSecReturnData: True, K.kSecMatchLimit: K.kSecMatchLimitOne}, None)
+        if err == K.errSecItemNotFound:
+            return b'{}'
+        if err:
+            raise NavigraphError(f'The Mac keychain could not be read (error {err}).')
+        return bytes(found)
+    err = K.SecItemUpdate(item, {K.kSecValueData: data})
+    if err == K.errSecItemNotFound:
+        err = K.SecItemAdd({**item, K.kSecValueData: data}, None)
+        err = err[0] if isinstance(err, tuple) else err
+    if err:
+        raise NavigraphError(f'The Mac keychain could not save the sign-in (error {err}).')
+
+
 class Navigraph:
     def __init__(self, path):
         self.path, self.data, self.flow = path, {}, None
-        if os.path.exists(path):
-            try:
+        try:
+            if MAC:
+                self.data = json.loads(_keychain())
+            elif os.path.exists(path):
                 with open(path, 'rb') as f:
                     self.data = json.loads(_dpapi(f.read(), False))
-            except (NavigraphError, ValueError):
-                self.data = {}
+        except (NavigraphError, ValueError):
+            self.data = {}
 
     def _save(self):
+        if MAC:
+            return _keychain(json.dumps(self.data).encode())
         with open(self.path, 'wb') as f:
             f.write(_dpapi(json.dumps(self.data).encode(), True))
 

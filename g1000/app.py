@@ -4,6 +4,7 @@ import json
 import math
 import mimetypes
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -19,11 +20,18 @@ FROZEN = getattr(sys, 'frozen', False)
 HERE = sys._MEIPASS if FROZEN else os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(HERE)
 WEB = os.path.join(HERE, 'web')
-DATA = os.path.join(ROOT, 'data')
+MAC = sys.platform == 'darwin'
+DATA = os.environ.get('G1000_DATA') or os.path.join(ROOT, 'data')
+if MAC and FROZEN and not os.environ.get('G1000_DATA'):  # a Mac app must not write inside itself
+    DATA = os.path.expanduser('~/Library/Application Support/G1000 NXi Trainer')
 os.makedirs(DATA, exist_ok=True)
 mimetypes.add_type('text/javascript', '.js')
 
 DBPATH = os.path.join(DATA, 'navdata.db')
+SEED = os.path.join(HERE, 'seed', 'navdata.db')
+if not os.path.exists(DBPATH) and os.path.exists(SEED):  # first start: install the database that came with the app
+    shutil.copyfile(SEED, DBPATH + '.new')
+    os.replace(DBPATH + '.new', DBPATH)
 db, sim, ngraph = navdata.NavDB(DBPATH), SimLink(), Navigraph(os.path.join(DATA, 'navigraph.bin'))
 job = dict(busy=False, pct=0, msg='', error='', meta=None)
 job_lock, file_lock = threading.Lock(), threading.Lock()
@@ -132,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
         if ep == 'sim':
             return sim.snapshot()
         if ep == 'status':
-            return dict(nav=db.meta(), job=job, navigraph=ngraph.status(), sim=sim.snapshot()['status'])
+            return dict(nav=db.meta(), job=job, navigraph=ngraph.status(), sim=sim.snapshot()['status'], mac=MAC)
         if ep == 'search':
             return db.search(q['id'], *pos(), q.get('kind', ''))
         if ep == 'complete':

@@ -1,0 +1,47 @@
+name: Mac app
+on:
+  push:
+    branches: [main, mac-port]
+    tags: ['mac-v*']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26   # Apple silicon
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python3 -m pip install -q -r requirements.txt
+      - name: Fly every scenario and draw every page in the Mac window
+        run: python3 tests/run_app.py shots 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+        shell: bash
+      - run: sh build_mac.sh
+      - name: Start the packaged app from the zip
+        shell: bash
+        run: |
+          mkdir -p shots run && ditto -x -k dist/*.zip run
+          open "run/G1000 NXi Trainer.app"; sleep 15
+          P=$(pgrep -f "run/G1000 NXi Trainer.app" | head -1); test -n "$P"
+          PORT=$(lsof -nP -a -p "$P" -iTCP -sTCP:LISTEN | awk 'NR==2{sub(/.*:/,"",$9);print $9}')
+          curl -sf "http://127.0.0.1:$PORT/api/status" | tee status.json; echo
+          grep -q '"mac": true' status.json && grep -q '"cycle"' status.json
+          test -s "$HOME/Library/Application Support/G1000 NXi Trainer/navdata.db"
+          file "run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer" | grep arm64
+          screencapture -x shots/packaged-app.png || true
+          { cat status.json; echo; vtool -show-build "run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer"; sw_vers; ls -l dist/*.zip; } >> test.log
+          kill "$P"
+      - name: Send test pictures to a temporary branch
+        if: always() && github.ref == 'refs/heads/mac-port'
+        shell: bash
+        run: |
+          mkdir -p shots; cp test.log shots/ || true; cd shots; git init -q -b s; git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Mac test pictures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" s:mac-port-shots
+      - name: Publish the download
+        if: startsWith(github.ref, 'refs/tags/mac-v')
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "G1000 NXi Trainer for Mac ${GITHUB_REF_NAME#mac-v}" --notes-file MAC.md

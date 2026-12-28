@@ -51,6 +51,9 @@ class SimLink:
         self.stop, self.thread = threading.Event(), None
 
     def connect(self):
+        if sys.platform != 'win32':
+            self.status, self.message = 'error', 'MSFS 2020 and its data link run only on Windows.'
+            return
         if self.thread and self.thread.is_alive():
             return
         self.stop = threading.Event()

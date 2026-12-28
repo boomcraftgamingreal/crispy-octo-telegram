@@ -168,7 +168,7 @@ function knob(id, label, o = {}) {
   const w = el('div', 'knob ' + (o.cls || '')); w.dataset.ctl = id; w.innerHTML = `<div class="kl">${label}</div><div class="ko${o.single ? ' single' : ''}"><div class="ki"><span>${o.push || ''}</span></div></div>${o.sub ? `<div class="kl sub">${o.sub}</div>` : ''}`;
   const O = w.querySelector('.ko'), I = w.querySelector('.ki'); let a = 0, b = 0;
   const turn = (inner, d) => { inner ? b += d * 15 : a += d * 15; O.style.setProperty('--a', a + 'deg'); I.style.setProperty('--b', b + 'deg'); ctl(id, (inner ? 'in' : 'out') + (d > 0 ? '+' : '-')); };
-  w.addEventListener('wheel', e => { e.preventDefault(); const inner = o.single || I.contains(e.target) || e.shiftKey; turn(inner, (e.deltaY || e.deltaX) < 0 ? 1 : -1); }, { passive: false });
+  onWheel(w, (d, e) => turn(o.single || I.contains(e.target) || e.shiftKey, d));
   let rep; const stop = () => { clearTimeout(rep); clearInterval(rep); };
   O.addEventListener('pointerdown', e => {
     if (e.button) return; const inner = o.single || I.contains(e.target), r = (I.contains(e.target) ? I : O).getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
@@ -177,7 +177,17 @@ function knob(id, label, o = {}) {
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(v => O.addEventListener(v, stop));
   w.title = o.single ? 'Scroll, or click left or right side, to turn. Click the center to push.' : 'Scroll over the outer ring or inner knob to turn it. Click the left or right side for one step. Click the center to push.'; return w;
 }
-function joystick(id) { const w = el('div', 'joy'); w.dataset.ctl = id; w.innerHTML = '<div class="kl">− RANGE +</div><div class="jb"><i data-d="up"></i><i data-d="left"></i><b>PAN</b><i data-d="right"></i><i data-d="down"></i></div>'; w.addEventListener('wheel', e => { e.preventDefault(); ctl(id, (e.deltaY < 0 ? 'in-' : 'in+')); }, { passive: false }); w.querySelectorAll('i').forEach(i => i.addEventListener('click', () => { const u = Units[id.split('.')[0]], d = i.dataset.d; if (u.map.pan) ctl(id, d); else ctl(id, d === 'left' || d === 'down' ? 'in-' : 'in+'); })); w.querySelector('b').addEventListener('click', () => ctl(id)); w.title = 'Scroll to change range. Click PAN to move the map pointer.'; return w; }
+// One mouse-wheel notch is one step. A trackpad sends a stream of small movements plus a coasting tail,
+// so there the first movement is one step, then every 30 px, and the coasting is ignored.
+const isMac = /Mac/.test(navigator.userAgent);
+function wheelStep(q, d, t, mac = isMac) { // q: per-knob state. Returns 1 (up), -1 (down) or 0
+  if (!d) return 0; const m = Math.abs(d), s = d < 0 ? 1 : -1; if (!mac && m >= 50) return s;
+  if (t - (q.t ?? -1e9) > 150 || s !== q.s) { Object.assign(q, { t, s, m, sum: 0, fade: 0 }); return s; }
+  q.fade = m < q.m ? q.fade + 1 : m > q.m ? 0 : q.fade; q.t = t; q.m = m; if (q.fade >= 4) return 0;
+  q.sum += Math.min(m, 30); if (q.sum < 30) return 0; q.sum = 0; return s;
+}
+function onWheel(w, fn) { const q = {}; w.addEventListener('wheel', e => { e.preventDefault(); const d = wheelStep(q, (e.deltaY || e.deltaX) * (e.webkitDirectionInvertedFromDevice ? -1 : 1), e.timeStamp); if (d) fn(d, e); }, { passive: false }); }
+function joystick(id) { const w = el('div', 'joy'); w.dataset.ctl = id; w.innerHTML = '<div class="kl">− RANGE +</div><div class="jb"><i data-d="up"></i><i data-d="left"></i><b>PAN</b><i data-d="right"></i><i data-d="down"></i></div>'; onWheel(w, d => ctl(id, d > 0 ? 'in-' : 'in+')); w.querySelectorAll('i').forEach(i => i.addEventListener('click', () => { const u = Units[id.split('.')[0]], d = i.dataset.d; if (u.map.pan) ctl(id, d); else ctl(id, d === 'left' || d === 'down' ? 'in-' : 'in+'); })); w.querySelector('b').addEventListener('click', () => ctl(id)); w.title = 'Scroll to change range. Click PAN to move the map pointer.'; return w; }
 function buildUnit(id) {
   const w = el('section', 'gdu'); w.id = id; const L = el('div', 'col'), R = el('div', 'col'), M = el('div', 'mid'), c = el('canvas'), sk = el('div', 'sks'); c.id = id + 'c'; const p = id + '.';
   L.append(knob(p + 'NAVVOL', 'NAV', { single: true, push: 'ID', sub: 'VOL' }), key(p + 'NAVSWAP', '⇄', 'swap'), knob(p + 'NAV', '', { push: '1-2', sub: 'NAV' }), knob(p + 'HDG', '', { single: true, push: 'SYNC', sub: 'HDG', cls: 'cy' }));

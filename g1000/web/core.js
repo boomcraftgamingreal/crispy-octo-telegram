@@ -108,6 +108,7 @@ const Snd = {
       }
     } catch (e) { /* no audio device */ }
   },
+  wake() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); else if (!this.ctx && S.setup.sound) this.ctx = new AudioContext(); }, // WebKit allows sound only after a click
   say(t) { if (S.setup.sound && S.setup.voice && window.speechSynthesis) { const u = new SpeechSynthesisUtterance(t); u.rate = 1.1; speechSynthesis.speak(u); } }
 };
 

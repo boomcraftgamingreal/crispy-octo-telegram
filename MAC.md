@@ -1,5 +1,11 @@
 G1000 NXi Trainer for Macs with Apple silicon, such as the MacBook Neo. It includes everything it needs, with the FAA navigation database.
 
+**New in 1.1**
+
+- **Teleport:** in Free practice, move the aircraft to any airport, runway, final approach, VOR, NDB or fix.
+- **More runways:** runway details for about 6,800 more US airports, mostly private strips. Most of these positions are approximate, and the window says so.
+- **Magnetic variation:** more accurate headings and courses.
+
 **Install**
 
 1. Download `G1000-NXi-Trainer-Mac-Apple-silicon.zip` below and open it.

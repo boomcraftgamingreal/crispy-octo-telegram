@@ -1,5 +1,11 @@
 G1000 NXi Trainer for 64-bit Windows 10 and 11. It includes the FAA navigation database and needs no installation.
 
+**New in 1.1**
+
+- **Teleport:** in Free practice, move the aircraft to any airport, runway, final approach, VOR, NDB or fix.
+- **More runways:** runway details for about 6,800 more US airports, mostly private strips. Most of these positions are approximate, and the window says so.
+- **Magnetic variation:** more accurate headings and courses.
+
 **Install**
 
 1. Download `G1000-NXi-Trainer-Windows.zip` below.

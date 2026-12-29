@@ -41,6 +41,24 @@ var T = {
   }
 };
 
+// Opens the Teleport window and types an identifier.
+T.tp = async function (id) { document.getElementById('dlg').close(); Teleport.open(); const i = document.getElementById('tp-id'); i.value = id; i.dispatchEvent(new Event('input')); for (let k = 0; k < 120 && !Teleport.submit; k++) { await T.w(50); if (k > 20 && /Nothing in|^$/.test(document.getElementById('tp-l').textContent)) break; } };
+
+// Teleports to runways, finals, overhead and fixes, then flies on for a minute. Returns what went wrong.
+T.teleport = async function () {
+  const bad = [], $d = q => document.querySelector('#dlg ' + q), ok = (c, t) => { if (!c) bad.push(`${t}: ${S.ac.lat.toFixed(3)} ${S.ac.lon.toFixed(3)} ${S.ac.alt | 0}ft ${S.ac.ias | 0}kt hdg ${Ind.hdg | 0} ${AP.lat}/${AP.vert}`); };
+  const go = async () => { Teleport.where = ''; $d('.pri').click(); for (let k = 0; k < 120 && !Teleport.where; k++) await T.w(50); if (!Teleport.where) bad.push('did not move'); }, fly = n => { S.paused = false; for (let k = 0; k < n * 20; k++) tick(.05); S.paused = true; };
+  await UI.free(); S.paused = true; F.rebuild(); const keep = () => JSON.stringify([F.legs.map(l => l.id), F.act, S.com, S.nav, S.xpdr, S.baro]), was = keep();
+  for (const [id, rw, brg] of [['KMNM', 'RW03', 34], ['KICT', 'RW19R', 196], ['KASE', 'RW15', 0], ['00AA', '', 0]]) for (const nm of [0, 5, 10]) {
+    await T.tp(id); const q = $d('#tp-rw'); if (rw) q.value = rw; $d(`[name=tpd][value="${nm}"]`).click(); await go(); const a = S.ac, apt = await Apt.load(id), r = (await Teleport.runways(apt)).find(x => x.ident === (rw || q.value)), t = `${id} ${nm}`;
+    ok(Math.abs(n180(Ind.hdg - (brg || r.brg))) < (r.about ? 5 : 1.5), t + ' heading'); ok(Math.abs(dist(a, r) - (nm || .03)) < .1, t + ' distance'); if (nm) ok(Math.abs(n180((0, eval)('brg')(a, r) - a.hdg)) < 1, t + ' lined up');
+    if (nm) { const h = a.alt; ok(!a.onGround && AP.ap && AP.lat === 'HDG' && AP.vert === 'ALT', t + ' autopilot'); fly(60); ok(Math.abs(a.alt - h) < 60 && Math.abs(a.ias - 90) < 6 && !a.crash, t + ' level flight'); } else { ok(a.onGround && !AP.ap && a.alt === r.elev, t + ' on ground'); fly(10); ok(dist(a, r) < .05 && a.ias < 1, t + ' stays put'); }
+  }
+  await T.tp('KMNM'); $d('[name=tpp][value=over]').click(); const h = S.ac.alt; await go(); ok(Math.abs(S.ac.alt - h) < 1 && dist(S.ac, await Apt.load('KMNM')) < .02, 'overhead at the same altitude');
+  for (const ias of [70, 110, 140]) { await T.tp('SLN'); for (const [k, v] of [['alt', 5000], ['hdg', 270], ['ias', ias], ['nm', 5], ['dir', 180]]) $d('#tp-' + k).value = v; await go(); const w = await fix('SLN', 'V'); ok(Math.abs(dist(S.ac, w) - 5) < .05 && Math.abs(Ind.hdg - 270) < 1.5, 'fix position'); fly(60); if (ias < 140) ok(Math.abs(S.ac.alt - 5000) < 60 && Math.abs(S.ac.ias - ias) < 6, `fix level flight ${ias}`); }
+  if (keep() !== was) bad.push('flight plan or radios changed'); await Scn.start('ils', 'test'); Teleport.open(); if (document.getElementById('dlg').open || document.getElementById('p-tp')) bad.push('available in a test'); Scn.stop(); document.getElementById('dlg').close(); await UI.free(); S.paused = true; return bad;
+};
+
 // Checks all text outside the displays, in every view and window: nothing may leave its control or touch other text.
 T.layout = async function () {
   const o = new Set(), was = document.body.dataset.view, dlg = document.getElementById('dlg');
@@ -61,6 +79,7 @@ T.layout = async function () {
   dlg.close(); await UI.free(); S.paused = true;
   for (const v of ['both', 'PFD', 'MFD']) for (const sby of [false, true]) { UI.view(v); UI.standby(sby); await T.w(60); look(v + (sby ? ' with standby' : '')); } UI.standby(false); UI.view('both');
   UI.library(); await T.w(40); look('scenario list'); dlg.close(); UI.failures(); await T.w(40); look('failure list'); dlg.close();
+  for (const [id, f] of [['', null], ['ZZZZZ', null], ['KMNM', null], ['KMNM', '[name=tpd][value="10"]'], ['KMNM', '[name=tpp][value="over"]'], ['ICT', null], ['SLN', null], ['00AA', null]]) { S.paused = true; await T.tp(id); if (f) document.querySelector(f).click(); await T.w(40); look(`teleport ${id} ${f || ''}`); dlg.close(); }
   for (const k of ['nav', 'ng', 'sim', 'ctl', 'about']) { Settings.open(k); await T.w(150); look('settings ' + k); dlg.close(); await T.w(20); }
   for (const s of SCN) for (const m of ['guided', 'practice']) { await Scn.start(s.id, m); S.paused = true; if (!Scn.cur) continue; for (let i = 0; i < s.steps.length; i++) { Scn.i = i; UI.paintScn(); look(`${s.id} step ${i + 1}`); } Scn.i = 0; Scn.stop(); dlg.close(); }
   UI.view(was); await UI.free(); S.paused = true; return [...o];

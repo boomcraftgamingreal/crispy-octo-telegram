@@ -506,7 +506,9 @@ class NavDB:
                         segs.append([r['ident'], prev['lat'], prev['lon'], r['lat'], r['lon']])
                 prev = r
         return dict(
-            apts=self.q(f'SELECT ident,lat,lon,elev,longest,surface,var FROM airports WHERE {w}', *b),
+            # vw: how far an airport's published magnetic variation is trusted. Small fields often keep decades-old values.
+            apts=self.q(f'''SELECT ident,lat,lon,elev,longest,surface,var,CASE WHEN EXISTS(SELECT 1 FROM ils WHERE apt=a.ident) THEN 11
+                WHEN EXISTS(SELECT 1 FROM legs WHERE apt=a.ident AND kind='F') THEN 1 WHEN longest>3000 THEN .02 ELSE 0 END vw FROM airports a WHERE {w}''', *b),
             navs=self.q(f"SELECT ident,type,freq,lat,lon FROM navaids WHERE {w} AND type NOT IN ('ILSDME','DME')", *b),
             fixes=self.q(f"SELECT DISTINCT ident,lat,lon FROM fixes WHERE {w} AND apt='' AND ident GLOB '[A-Z][A-Z][A-Z][A-Z][A-Z]'", *b),
             rwys=self.q(f'SELECT apt,ident,lat,lon,brg,length,width,elev FROM runways WHERE {w} AND length>=3000', *b),

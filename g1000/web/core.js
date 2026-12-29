@@ -60,15 +60,15 @@ const Tiles = {
     return lerp(lerp(e[i * 21 + j], e[i * 21 + j + 1], u), lerp(e[i * 21 + 21 + j], e[i * 21 + 22 + j], u), v);
   },
   vars: new Map(),
-  magvar(p) { // east positive, from nearby airports
-    const k = Math.round(p.lat * 4) + ',' + Math.round(p.lon * 4);
+  magvar(p) { // east positive, from the variation published for nearby airports, mostly those with instrument approaches
+    const y = Math.round(p.lat * 50) / 50, x = Math.round(p.lon * 50) / 50, k = y + ',' + x;
     if (this.vars.has(k)) return this.vars.get(k);
     const t = this.get(p.lat, p.lon);
     if (!t || !t.apts.length) return this.last || 4;
     let s = 0, w = 0;
-    for (const a of t.apts) if (a.var != null && a.longest > 3000) { const d = 1 / ((a.lat - p.lat) ** 2 + (a.lon - p.lon) ** 2 + .01) ** 2; s += d * a.var; w += d; }
+    for (const a of t.apts) if (a.var != null && a.vw) { const d = a.vw / ((a.lat - y) ** 2 + (a.lon - x) ** 2 + .002) ** 2; s += d * a.var; w += d; }
     const v = w ? s / w : 4;
-    this.vars.set(k, v); this.last = v;
+    if (this.vars.size > 5000) this.vars.clear(); this.vars.set(k, v); this.last = v;
     return v;
   }
 };

@@ -1,0 +1,19 @@
+name: Windows release
+on:
+  push:
+    tags: ['win-v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack the app with its navigation database and publish it
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          D="G1000 NXi Trainer"; mkdir -p "$D/data"
+          cp "dist/G1000 NXi Trainer.exe" "$D/"; cp dist/data/navdata.db "$D/data/"
+          zip -r G1000-NXi-Trainer-Windows.zip "$D"
+          gh release create "$GITHUB_REF_NAME" G1000-NXi-Trainer-Windows.zip --verify-tag --title "G1000 NXi Trainer for Windows ${GITHUB_REF_NAME#win-v}" --notes-file WINDOWS.md

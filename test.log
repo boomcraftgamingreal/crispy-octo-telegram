@@ -1,0 +1,45 @@
+Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) 1024x646 @1
+PASS controllers supported 
+PASS speech supported 
+PASS trackpad turns knobs in sensible steps [3, 7, -1]
+PASS text fits in every control and window []
+PASS teleport places the aircraft correctly []
+PASS every page draws {"painted": 980, "errors": [], "touching": [], "narrowest": 0.86}
+PASS no display text overlaps []
+PASS scenario plan 
+PASS scenario reroute 
+PASS scenario hold 
+PASS scenario vnav 
+PASS scenario ils 
+PASS scenario lpv 
+PASS scenario vor 
+PASS scenario vtf 
+PASS scenario ahrs 
+PASS scenario pfd 
+PASS scenario alt 
+PASS scenario gps 
+PASS scenario adc 
+PASS scenario engine 
+PASS scenario sbas 
+PASS scenario trim 
+PASS secure connections 
+PASS Navigraph sign-in is stored and read back 
+PASS signing out leaves nothing stored 
+ALL PASSED
+started after 2s: process '2693' port '49189'
+{"nav": {"source": "FAA CIFP", "cycle": "2613", "effective": "2026-12-24", "expires": "2027-01-21", "imported": "2026-12-28 12:58"}, "job": {"busy": false, "pct": 0, "msg": "", "error": "", "meta": null}, "navigraph": {"configured": false, "signedIn": false, "waiting": false}, "sim": "off", "mac": true}
+run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer: Mach-O 64-bit executable arm64
+run/G1000 NXi Trainer.app/Contents/MacOS/G1000 NXi Trainer:
+Load command 10
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 11.0
+      sdk 12.1
+   ntools 1
+     tool LD
+  version 1230.1
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+-rw-r--r--  1 runner  staff  23776482 Dec 29 21:22 dist/G1000-NXi-Trainer-Mac-Apple-silicon.zip
